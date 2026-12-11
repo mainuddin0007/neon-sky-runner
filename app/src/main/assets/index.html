@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Neon Sky Runner</title>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+    <style>
+        * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+        body, html { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #0a0a16; font-family: 'Inter', sans-serif; }
+        #canvas-container { width: 100%; height: 100%; position: absolute; top: 0; left: 0; z-index: 1; }
+        
+        /* UI Overlay */
+        .ui-layer { position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 10; pointer-events: none; display: flex; flex-direction: column; justify-content: space-between; padding: 20px; }
+        .interactive { pointer-events: auto; }
+        
+        /* HUD */
+        .hud { display: flex; justify-content: space-between; width: 100%; font-family: 'Orbitron', sans-serif; font-weight: 700; color: #fff; text-shadow: 0 0 10px #00f3ff; font-size: 18px; }
+        .hud-box { background: rgba(10, 10, 22, 0.7); border: 2px solid #00f3ff; padding: 8px 16px; border-radius: 8px; box-shadow: 0 0 15px rgba(0, 243, 255, 0.3); }
+
+        /* Screens */
+        .screen { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(10, 10, 22, 0.85); backdrop-filter: blur(8px); display: flex; flex-direction: column; justify-content: center; align-items: center; z-index: 20; transition: opacity 0.3s ease; }
+        .hidden { opacity: 0; pointer-events: none !important; }
+
+        h1 { font-family: 'Orbitron', sans-serif; font-size: 36px; font-weight: 900; color: #00f3ff; text-align: center; text-shadow: 0 0 20px #00f3ff, 0 0 40px #00f3ff; margin-bottom: 10px; letter-spacing: 2px; }
+        p.subtitle { color: #a0a0c0; font-size: 14px; margin-bottom: 30px; text-align: center; font-family: 'Orbitron', sans-serif; }
+
+        .btn { font-family: 'Orbitron', sans-serif; background: linear-gradient(135deg, #00f3ff, #0066ff); color: #fff; border: none; padding: 15px 40px; font-size: 18px; font-weight: 700; border-radius: 30px; cursor: pointer; box-shadow: 0 0 25px rgba(0, 243, 255, 0.6); transition: all 0.2s ease; text-transform: uppercase; letter-spacing: 1px; }
+        .btn:active { transform: scale(0.95); box-shadow: 0 0 10px rgba(0, 243, 255, 0.8); }
+
+        /* Mobile Touch Controls */
+        .controls { display: flex; width: 100%; justify-content: space-between; padding: 0 20px 30px 20px; }
+        .control-btn { width: 90px; height: 90px; background: rgba(0, 243, 255, 0.15); border: 3px solid #00f3ff; border-radius: 50%; display: flex; justify-content: center; align-items: center; font-size: 36px; color: #00f3ff; box-shadow: 0 0 20px rgba(0, 243, 255, 0.3); backdrop-filter: blur(4px); cursor: pointer; }
+        .control-btn:active { background: rgba(0, 243, 255, 0.4); transform: scale(0.9); }
+
+        /* Game Over Card */
+        .game-over-card { background: rgba(20, 20, 40, 0.9); border: 2px solid #ff0055; padding: 30px; border-radius: 16px; text-align: center; box-shadow: 0 0 30px rgba(255, 0, 85, 0.4); width: 85%; max-width: 350px; }
+        .game-over-card h2 { font-family: 'Orbitron', sans-serif; color: #ff0055; font-size: 28px; margin-top: 0; text-shadow: 0 0 15px #ff0055; }
+        .score-display { font-size: 22px; color: #fff; font-family: 'Orbitron', sans-serif; margin: 15px 0; }
+        .score-display span { color: #ffd700; }
+    </style>
+</head>
+<body>
+
+    <div id="canvas-container"></div>
+
+    <!-- UI Overlay -->
+    <div class="ui-layer">
+        <div class="hud">
+            <div class="hud-box" id="score-hud">SCORE: 0</div>
+            <div class="hud-box" id="coin-hud">🪙 0</div>
+        </div>
+        <div class="controls interactive" id="touch-controls" style="display: none;">
+            <div class="control-btn" id="left-btn">◄</div>
+            <div class="control-btn" id="right-btn">►</div>
+        </div>
+    </div>
+
+    <!-- Start Screen -->
+    <div id="start-screen" class="screen interactive">
+        <h1>NEON SKY<br>RUNNER</h1>
+        <p class="subtitle">CYBERPUNK 3D ARCADE</p>
+        <button class="btn" id="start-btn">TAP TO PLAY</button>
+    </div>
+
+    <!-- Game Over Screen -->
+    <div id="gameover-screen" class="screen hidden">
+        <div class="game-over-card">
+            <h2>CRASHED!</h2>
+            <div class="score-display">FINAL SCORE<br><span id="final-score">0</span></div>
+            <div class="score-display" style="font-size:16px;">COINS COLLECTED: <span id="final-coins">0</span></div>
+            <button class="btn" id="restart-btn" style="background: linear-gradient(135deg, #ff0055, #ff6600); box-shadow: 0 0 25px rgba(255,0,85,0.6); margin-top: 10px; width:100%;">PLAY AGAIN</button>
+        </div>
+    </div>
+
+    <!-- Three.js Library -->
+    <script src="https://unpkg.com/three@0.149.0/build/three.min.js"></script>
+    <script>
+        // --- GAME VARIABLES ---
+        let scene, camera, renderer;
+        let player, gridHelper;
+        let obstacles = [], coins = [], particles = [];
+        let score = 0, coinCount = 0;
+        let gameActive = false;
+        let gameSpeed = 0.6;
+        let targetLane = 1; // 0: Left, 1: Center, 2: Right
+        const lanes = [-2.2, 0, 2.2];
+        let spawnTimer = 0;
+
+        // --- AUDIO (Web Audio API Synthesizer) ---
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        function playSound(type) {
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            
+            const now = audioCtx.currentTime;
+            if (type === 'jump') {
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(300, now);
+                osc.frequency.exponentialRampToValueAtTime(600, now + 0.15);
+                gain.gain.setValueAtTime(0.2, now);
+                gain.gain.linearRampToValueAtTime(0.01, now + 0.15);
+                osc.start(now); osc.stop(now + 0.15);
+            } else if (type === 'coin') {
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(800, now);
+                osc.frequency.setValueAtTime(1200, now + 0.08);
+                gain.gain.setValueAtTime(0.2, now);
+                gain.gain.linearRampToValueAtTime(0.01, now + 0.2);
+                osc.start(now); osc.stop(now + 0.2);
+            } else if (type === 'crash') {
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(150, now);
+                osc.frequency.linearRampToValueAtTime(40, now + 0.4);
+                gain.gain.setValueAtTime(0.4, now);
+                gain.gain.linearRampToValueAtTime(0.01, now + 0.4);
+                osc.start(now); osc.stop(now + 0.4);
+            }
+        }
+
+        // --- INITIALIZE THREE.JS SCENE ---
+        function init() {
+            const container = document.getElementById('canvas-container');
+            
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x0a0a16);
+            scene.fog = new THREE.FogExp2(0x0a0a16, 0.035);
+
+            camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
+            camera.position.set(0, 3.5, 6);
+            camera.rotation.x = -0.3;
+
+            renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            container.appendChild(renderer.domElement);
+
+            // Lights
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.8);
+            scene.add(ambientLight);
+
+            const dirLight = new THREE.DirectionalLight(0x00f3ff, 1.5);
+            dirLight.position.set(0, 10, 5);
+            scene.add(dirLight);
+
+            // Grid Floor
+            gridHelper = new THREE.GridHelper(100, 40, 0x00f3ff, 0x1f1f3f);
+            gridHelper.position.y = 0;
+            scene.add(gridHelper);
+
+            // Player Ship / Cube
+            const geometry = new THREE.BoxGeometry(0.8, 0.8, 1.2);
+            const material = new THREE.MeshStandardMaterial({ 
+                color: 0x00f3ff, 
+                emissive: 0x00f3ff,
+                emissiveIntensity: 0.6,
+                roughness: 0.2,
+                metalness: 0.8
+            });
+            player = new THREE.Mesh(geometry, material);
+            player.position.set(0, 0.5, 0);
+            scene.add(player);
+
+            // Event Listeners
+            window.addEventListener('resize', onWindowResize);
+            setupControls();
+
+            animate();
+        }
+
+        // --- CONTROLS ---
+        function setupControls() {
+            document.getElementById('start-btn').addEventListener('click', startGame);
+            document.getElementById('restart-btn').addEventListener('click', startGame);
+
+            document.getElementById('left-btn').addEventListener('click', () => {
+                if(gameActive && targetLane > 0) { targetLane--; playSound('jump'); }
+            });
+            document.getElementById('right-btn').addEventListener('click', () => {
+                if(gameActive && targetLane < 2) { targetLane++; playSound('jump'); }
+            });
+
+            window.addEventListener('keydown', (e) => {
+                if (!gameActive) return;
+                if (e.key === 'ArrowLeft' && targetLane > 0) { targetLane--; playSound('jump'); }
+                if (e.key === 'ArrowRight' && targetLane < 2) { targetLane++; playSound('jump'); }
+            });
+
+            // Touch Swipe
+            let touchStartX = 0;
+            window.addEventListener('touchstart', e => { touchStartX = e.touches[0].clientX; }, {passive: true});
+            window.addEventListener('touchend', e => {
+                if (!gameActive) return;
+                let diffX = e.changedTouches[0].clientX - touchStartX;
+                if (Math.abs(diffX) > 40) {
+                    if (diffX > 0 && targetLane < 2) { targetLane++; playSound('jump'); }
+                    else if (diffX < 0 && targetLane > 0) { targetLane--; playSound('jump'); }
+                }
+            }, {passive: true});
+        }
+
+        // --- GAME STATE FUNCTIONS ---
+        function startGame() {
+            document.getElementById('start-screen').classList.add('hidden');
+            document.getElementById('gameover-screen').classList.add('hidden');
+            document.getElementById('touch-controls').style.display = 'flex';
+
+            // Clear old obstacles & coins
+            obstacles.forEach(o => scene.remove(o));
+            coins.forEach(c => scene.remove(c));
+            obstacles = [];
+            coins = [];
+
+            score = 0;
+            coinCount = 0;
+            gameSpeed = 0.6;
+            targetLane = 1;
+            player.position.x = lanes[targetLane];
+            gameActive = true;
+        }
+
+        function gameOver() {
+            gameActive = false;
+            playSound('crash');
+            document.getElementById('touch-controls').style.display = 'none';
+            document.getElementById('final-score').innerText = Math.floor(score);
+            document.getElementById('final-coins').innerText = coinCount;
+            document.getElementById('gameover-screen').classList.remove('hidden');
+        }
+
+        // --- SPAWNER ---
+        function spawnObjects() {
+            spawnTimer++;
+            if (spawnTimer > 35 - Math.min(gameSpeed * 10, 20)) {
+                spawnTimer = 0;
+                let lane = Math.floor(Math.random() * 3);
+
+                if (Math.random() > 0.4) {
+                    // Obstacle (Neon Magenta)
+                    const geom = new THREE.BoxGeometry(1.2, 1.2, 1.2);
+                    const mat = new THREE.MeshStandardMaterial({ color: 0xff0055, emissive: 0xff0055, emissiveIntensity: 0.8 });
+                    const obs = new THREE.Mesh(geom, mat);
+                    obs.position.set(lanes[lane], 0.6, -50);
+                    scene.add(obs);
+                    obstacles.push(obs);
+                } else {
+                    // Coin (Electric Gold)
+                    const geom = new THREE.CylinderGeometry(0.5, 0.5, 0.1, 16);
+                    const mat = new THREE.MeshStandardMaterial({ color: 0xffd700, emissive: 0xffd700, emissiveIntensity: 0.8 });
+                    const coin = new THREE.Mesh(geom, mat);
+                    coin.rotation.x = Math.PI / 2;
+                    coin.position.set(lanes[lane], 0.5, -50);
+                    scene.add(coin);
+                    coins.push(coin);
+                }
+            }
+        }
+
+        // --- ANIMATION LOOP ---
+        function animate() {
+            requestAnimationFrame(animate);
+
+            if (gameActive) {
+                gameSpeed += 0.0005; // Gradually increase speed
+                score += gameSpeed * 0.5;
+                document.getElementById('score-hud').innerText = `SCORE: ${Math.floor(score)}`;
+                document.getElementById('coin-hud').innerText = `🪙 ${coinCount}`;
+
+                // Smooth Lane Transition
+                let targetX = lanes[targetLane];
+                player.position.x += (targetX - player.position.x) * 0.2;
+
+                // Move Grid for motion illusion
+                gridHelper.position.z = (gridHelper.position.z + gameSpeed) % 2;
+
+                // Update Obstacles
+                for (let i = obstacles.length - 1; i >= 0; i--) {
+                    obstacles[i].position.z += gameSpeed;
+                    
+                    // Collision Check
+                    if (Math.abs(obstacles[i].position.z - player.position.z) < 1.0 &&
+                        Math.abs(obstacles[i].position.x - player.position.x) < 0.8) {
+                        gameOver();
+                    }
+
+                    // Remove out of bounds
+                    if (obstacles[i].position.z > 5) {
+                        scene.remove(obstacles[i]);
+                        obstacles.splice(i, 1);
+                    }
+                }
+
+                // Update Coins
+                for (let i = coins.length - 1; i >= 0; i--) {
+                    coins[i].position.z += gameSpeed;
+                    coins[i].rotation.z += 0.05;
+
+                    // Collect Check
+                    if (Math.abs(coins[i].position.z - player.position.z) < 1.0 &&
+                        Math.abs(coins[i].position.x - player.position.x) < 0.8) {
+                        scene.remove(coins[i]);
+                        coins.splice(i, 1);
+                        coinCount++;
+                        score += 50;
+                        playSound('coin');
+                    }
+
+                    // Remove out of bounds
+                    if (coins[i].position.z > 5) {
+                        scene.remove(coins[i]);
+                        coins.splice(i, 1);
+                    }
+                }
+
+                spawnObjects();
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        window.onload = init;
+    </script>
+</body>
+</html>
